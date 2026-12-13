@@ -1,0 +1,48 @@
+# Environment files and local secrets
+.env*
+!.env.example
+
+# Node.js and NestJS
+node_modules/
+api/dist/
+api/coverage/
+api/.nestjs/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Prisma generated artifacts are installed with dependencies.
+# Keep prisma/migrations tracked.
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+ai-service/.pytest_cache/
+ai-service/.mypy_cache/
+ai-service/.ruff_cache/
+ai-service/.coverage
+ai-service/htmlcov/
+*.egg-info/
+
+# Build and test artifacts
+build/
+dist/
+coverage/
+.cache/
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

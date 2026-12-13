@@ -1,0 +1,1 @@
+// JWT settings are normalized in src/config/configuration.ts.

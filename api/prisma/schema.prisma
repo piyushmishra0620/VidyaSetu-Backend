@@ -1,0 +1,1081 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum StudentParentRelationship {
+  MOTHER
+  FATHER
+  GUARDIAN
+  OTHER
+}
+
+enum LinkStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  REVOKED
+}
+
+enum ConsentPurpose {
+  TERMS_OF_SERVICE
+  PRIVACY_POLICY
+  MINOR_ACCOUNT
+  DATA_PROCESSING
+  AI_PROCESSING
+}
+
+enum InstituteType {
+  SCHOOL
+  COLLEGE
+  UNIVERSITY
+  COACHING_CENTER
+  OTHER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  LEFT
+}
+
+enum InstituteMemberRole {
+  ADMIN
+  STAFF
+  TEACHER
+}
+
+enum ProgramLevel {
+  SECONDARY
+  UNDERGRADUATE
+  POSTGRADUATE
+  DOCTORAL
+  CERTIFICATE
+  OTHER
+}
+
+enum AdmissionCycleStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ScholarshipStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  ARCHIVED
+}
+
+enum ExamRegistrationStatus {
+  REGISTERED
+  CONFIRMED
+  CANCELLED
+  ATTENDED
+  ABSENT
+}
+
+enum MaterialType {
+  PDF
+  PYQ
+  VIDEO
+  LINK
+  NOTES
+  OTHER
+}
+
+enum AssessmentType {
+  QUIZ
+  PRACTICE_TEST
+  MOCK_EXAM
+  ASSIGNMENT
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FREE_RESPONSE
+}
+
+enum AssessmentAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  ABANDONED
+}
+
+enum TutorMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum CommunityType {
+  COMMUNITY
+  STUDY_GROUP
+}
+
+enum CommunityMemberRole {
+  MEMBER
+  MODERATOR
+  OWNER
+}
+
+enum PostType {
+  DISCUSSION
+  ANNOUNCEMENT
+  RESOURCE
+}
+
+enum DoubtStatus {
+  OPEN
+  ANSWERED
+  RESOLVED
+  CLOSED
+}
+
+enum ConversationType {
+  PRIVATE
+  GROUP
+}
+
+enum MentorshipRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+enum NotificationType {
+  GENERAL
+  ADMISSION
+  SCHOLARSHIP
+  ASSESSMENT
+  MESSAGE
+  MENTORSHIP
+  SYSTEM
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  emailNormalized String     @unique
+  phoneE164       String?    @unique
+  passwordHash    String?
+  firstName       String
+  lastName        String?
+  displayName     String?
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?  @db.Timestamptz(6)
+  phoneVerifiedAt DateTime?  @db.Timestamptz(6)
+  lastLoginAt     DateTime?  @db.Timestamptz(6)
+  deletedAt       DateTime?  @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+
+  roles                   UserRole[]
+  studentProfile          StudentProfile?
+  parentProfile           ParentProfile?
+  teacherProfile          TeacherProfile?
+  instituteMemberships    InstituteMembership[]
+  uploadedMaterials       LearningMaterial[]       @relation("MaterialUploader")
+  uploadedFiles           StoredFile[]             @relation("FileUploader")
+  admissionApplications   AdmissionApplication[]   @relation("AdmissionSubmitter")
+  scholarshipApplications ScholarshipApplication[] @relation("ScholarshipSubmitter")
+  examRegistrations       ExamRegistration[]       @relation("ExamRegistrar")
+  tutorConversations      TutorConversation[]
+  createdCommunities      Community[]              @relation("CommunityCreator")
+  communityMemberships    CommunityMembership[]
+  posts                   Post[]                   @relation("PostAuthor")
+  comments                Comment[]                @relation("CommentAuthor")
+  doubtsAsked             Doubt[]                  @relation("DoubtAsker")
+  doubtResponses          DoubtResponse[]          @relation("DoubtResponder")
+  createdConversations    Conversation[]           @relation("ConversationCreator")
+  conversationMemberships ConversationMember[]
+  messages                Message[]                @relation("MessageSender")
+  notifications           Notification[]
+  consentsGranted         StudentConsent[]         @relation("ConsentGrantor")
+  auditEvents             AuditLog[]               @relation("AuditActor")
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  users                UserRole[]
+  permissions          RolePermission[]
+  instituteMemberships InstituteMembership[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  grantedAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model StudentProfile {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @unique @db.Uuid
+  dateOfBirth       DateTime? @db.Date
+  currentGrade      String?
+  educationLevel    String?
+  city              String?
+  region            String?
+  countryCode       String?   @db.Char(2)
+  preferredLanguage String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(6)
+
+  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentLinks             StudentParent[]          @relation("StudentLinks")
+  consents                StudentConsent[]
+  admissionApplications   AdmissionApplication[]
+  scholarshipApplications ScholarshipApplication[]
+  examRegistrations       ExamRegistration[]
+  assessmentAttempts      AssessmentAttempt[]
+  subjectProgress         StudentSubjectProgress[]
+  mentorshipRequests      MentorshipRequest[]
+
+  @@index([countryCode, region, city])
+  @@map("student_profiles")
+}
+
+model ParentProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentLinks StudentParent[] @relation("ParentLinks")
+
+  @@map("parent_profiles")
+}
+
+model TeacherProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  bio            String?
+  qualifications String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mentorProfile MentorProfile?
+
+  @@map("teacher_profiles")
+}
+
+model StudentParent {
+  studentProfileId        String                    @db.Uuid
+  parentProfileId         String                    @db.Uuid
+  relationship            StudentParentRelationship
+  status                  LinkStatus                @default(PENDING)
+  canViewAcademicRecords  Boolean                   @default(false)
+  canViewProgress         Boolean                   @default(false)
+  canReceiveNotifications Boolean                   @default(false)
+  verifiedAt              DateTime?                 @db.Timestamptz(6)
+  createdAt               DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                  @updatedAt @db.Timestamptz(6)
+
+  student StudentProfile @relation("StudentLinks", fields: [studentProfileId], references: [id], onDelete: Cascade)
+  parent  ParentProfile  @relation("ParentLinks", fields: [parentProfileId], references: [id], onDelete: Cascade)
+
+  @@id([studentProfileId, parentProfileId])
+  @@index([parentProfileId, status])
+  @@map("student_parents")
+}
+
+model StudentConsent {
+  id               String         @id @default(uuid()) @db.Uuid
+  studentProfileId String         @db.Uuid
+  grantedByUserId  String         @db.Uuid
+  purpose          ConsentPurpose
+  policyVersion    String
+  grantedAt        DateTime       @default(now()) @db.Timestamptz(6)
+  revokedAt        DateTime?      @db.Timestamptz(6)
+
+  student   StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  grantedBy User           @relation("ConsentGrantor", fields: [grantedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([studentProfileId, purpose, policyVersion])
+  @@index([grantedByUserId])
+  @@map("student_consents")
+}
+
+model Institute {
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String
+  type        InstituteType
+  websiteUrl  String?
+  email       String?
+  phoneE164   String?
+  description String?
+  city        String?
+  region      String?
+  countryCode String?       @db.Char(2)
+  verifiedAt  DateTime?     @db.Timestamptz(6)
+  deletedAt   DateTime?     @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  memberships  InstituteMembership[]
+  programs     Program[]
+  scholarships Scholarship[]
+
+  @@index([name])
+  @@index([type, countryCode, region])
+  @@index([deletedAt])
+  @@map("institutes")
+}
+
+model InstituteMembership {
+  instituteId String              @db.Uuid
+  userId      String              @db.Uuid
+  roleId      String?             @db.Uuid
+  role        InstituteMemberRole @default(STAFF)
+  status      MembershipStatus    @default(INVITED)
+  title       String?
+  joinedAt    DateTime?           @db.Timestamptz(6)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
+
+  institute    Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedRole Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+
+  @@id([instituteId, userId])
+  @@index([userId, status])
+  @@index([roleId])
+  @@map("institute_memberships")
+}
+
+model Program {
+  id             String       @id @default(uuid()) @db.Uuid
+  instituteId    String       @db.Uuid
+  code           String
+  name           String
+  level          ProgramLevel
+  description    String?
+  durationMonths Int?
+  isActive       Boolean      @default(true)
+  deletedAt      DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  institute       Institute        @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  subjects        ProgramSubject[]
+  admissionCycles AdmissionCycle[]
+
+  @@unique([instituteId, code])
+  @@index([instituteId, level, isActive])
+  @@index([deletedAt])
+  @@map("programs")
+}
+
+model AdmissionCycle {
+  id                String               @id @default(uuid()) @db.Uuid
+  programId         String               @db.Uuid
+  name              String
+  status            AdmissionCycleStatus @default(DRAFT)
+  applicationOpens  DateTime?            @db.Timestamptz(6)
+  applicationCloses DateTime?            @db.Timestamptz(6)
+  startsOn          DateTime?            @db.Date
+  description       String?
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(6)
+
+  program      Program                @relation(fields: [programId], references: [id], onDelete: Cascade)
+  criteria     AdmissionCriterion[]
+  applications AdmissionApplication[]
+
+  @@unique([programId, name])
+  @@index([status, applicationCloses])
+  @@index([programId, status])
+  @@map("admission_cycles")
+}
+
+model AdmissionCriterion {
+  id               String   @id @default(uuid()) @db.Uuid
+  admissionCycleId String   @db.Uuid
+  name             String
+  field            String
+  operator         String
+  expectedValue    Json
+  isRequired       Boolean  @default(true)
+  displayOrder     Int      @default(0)
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  admissionCycle AdmissionCycle @relation(fields: [admissionCycleId], references: [id], onDelete: Cascade)
+
+  @@index([admissionCycleId, displayOrder])
+  @@map("admission_criteria")
+}
+
+model AdmissionApplication {
+  id                String            @id @default(uuid()) @db.Uuid
+  admissionCycleId  String            @db.Uuid
+  studentProfileId  String            @db.Uuid
+  submittedByUserId String            @db.Uuid
+  status            ApplicationStatus @default(DRAFT)
+  submittedAt       DateTime?         @db.Timestamptz(6)
+  submittedData     Json?
+  reviewerNotes     String?
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(6)
+
+  admissionCycle AdmissionCycle @relation(fields: [admissionCycleId], references: [id], onDelete: Restrict)
+  student        StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  submittedBy    User           @relation("AdmissionSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([admissionCycleId, studentProfileId])
+  @@index([studentProfileId, status])
+  @@index([admissionCycleId, status])
+  @@index([submittedByUserId])
+  @@map("admission_applications")
+}
+
+model Scholarship {
+  id                String            @id @default(uuid()) @db.Uuid
+  instituteId       String?           @db.Uuid
+  name              String
+  providerName      String
+  description       String?
+  status            ScholarshipStatus @default(DRAFT)
+  amount            Decimal?          @db.Decimal(12, 2)
+  currency          String            @default("INR") @db.Char(3)
+  applicationOpens  DateTime?         @db.Timestamptz(6)
+  applicationCloses DateTime?         @db.Timestamptz(6)
+  deletedAt         DateTime?         @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(6)
+
+  institute    Institute?               @relation(fields: [instituteId], references: [id], onDelete: SetNull)
+  criteria     ScholarshipCriterion[]
+  applications ScholarshipApplication[]
+
+  @@index([status, applicationCloses])
+  @@index([instituteId])
+  @@index([deletedAt])
+  @@map("scholarships")
+}
+
+model ScholarshipCriterion {
+  id            String   @id @default(uuid()) @db.Uuid
+  scholarshipId String   @db.Uuid
+  name          String
+  field         String
+  operator      String
+  expectedValue Json
+  isRequired    Boolean  @default(true)
+  displayOrder  Int      @default(0)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  scholarship Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+
+  @@index([scholarshipId, displayOrder])
+  @@map("scholarship_criteria")
+}
+
+model ScholarshipApplication {
+  id                String            @id @default(uuid()) @db.Uuid
+  scholarshipId     String            @db.Uuid
+  studentProfileId  String            @db.Uuid
+  submittedByUserId String            @db.Uuid
+  status            ApplicationStatus @default(DRAFT)
+  submittedAt       DateTime?         @db.Timestamptz(6)
+  submittedData     Json?
+  reviewerNotes     String?
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(6)
+
+  scholarship Scholarship    @relation(fields: [scholarshipId], references: [id], onDelete: Restrict)
+  student     StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  submittedBy User           @relation("ScholarshipSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([scholarshipId, studentProfileId])
+  @@index([studentProfileId, status])
+  @@index([scholarshipId, status])
+  @@index([submittedByUserId])
+  @@map("scholarship_applications")
+}
+
+model EntranceExam {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  code        String   @unique
+  description String?
+  organizer   String?
+  websiteUrl  String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  sessions ExamSession[]
+
+  @@index([name])
+  @@map("entrance_exams")
+}
+
+model ExamSession {
+  id                 String    @id @default(uuid()) @db.Uuid
+  examId             String    @db.Uuid
+  name               String
+  startsAt           DateTime? @db.Timestamptz(6)
+  endsAt             DateTime? @db.Timestamptz(6)
+  registrationOpens  DateTime? @db.Timestamptz(6)
+  registrationCloses DateTime? @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+
+  exam          EntranceExam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  registrations ExamRegistration[]
+
+  @@unique([examId, name])
+  @@index([examId, startsAt])
+  @@map("exam_sessions")
+}
+
+model ExamRegistration {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  examSessionId      String                 @db.Uuid
+  studentProfileId   String                 @db.Uuid
+  registeredByUserId String                 @db.Uuid
+  status             ExamRegistrationStatus @default(REGISTERED)
+  registrationNumber String?
+  score              Decimal?               @db.Decimal(10, 3)
+  rank               Int?
+  resultPublishedAt  DateTime?              @db.Timestamptz(6)
+  createdAt          DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime               @updatedAt @db.Timestamptz(6)
+
+  examSession  ExamSession    @relation(fields: [examSessionId], references: [id], onDelete: Restrict)
+  student      StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  registeredBy User           @relation("ExamRegistrar", fields: [registeredByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([examSessionId, studentProfileId])
+  @@index([studentProfileId, status])
+  @@index([examSessionId, status])
+  @@index([registeredByUserId])
+  @@map("exam_registrations")
+}
+
+model Subject {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  programs    ProgramSubject[]
+  materials   LearningMaterial[]
+  assessments Assessment[]
+  progress    StudentSubjectProgress[]
+  doubts      Doubt[]
+
+  @@index([name])
+  @@map("subjects")
+}
+
+model ProgramSubject {
+  programId String   @db.Uuid
+  subjectId String   @db.Uuid
+  isCore    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@id([programId, subjectId])
+  @@index([subjectId])
+  @@map("program_subjects")
+}
+
+model StoredFile {
+  id              String   @id @default(uuid()) @db.Uuid
+  uploadedById    String   @db.Uuid
+  storageProvider String
+  objectKey       String   @unique
+  originalName    String
+  mimeType        String
+  sizeBytes       BigInt
+  checksum        String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  uploadedBy User              @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  material   LearningMaterial?
+
+  @@index([uploadedById, createdAt])
+  @@map("stored_files")
+}
+
+model LearningMaterial {
+  id           String       @id @default(uuid()) @db.Uuid
+  subjectId    String?      @db.Uuid
+  uploadedById String       @db.Uuid
+  fileId       String?      @unique @db.Uuid
+  title        String
+  description  String?
+  type         MaterialType
+  externalUrl  String?
+  publishedAt  DateTime?    @db.Timestamptz(6)
+  deletedAt    DateTime?    @db.Timestamptz(6)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
+
+  subject    Subject?    @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  uploadedBy User        @relation("MaterialUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  file       StoredFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@index([subjectId, type, publishedAt])
+  @@index([uploadedById])
+  @@index([deletedAt])
+  @@map("learning_materials")
+}
+
+model Assessment {
+  id              String         @id @default(uuid()) @db.Uuid
+  subjectId       String         @db.Uuid
+  title           String
+  description     String?
+  type            AssessmentType
+  durationMinutes Int?
+  publishedAt     DateTime?      @db.Timestamptz(6)
+  deletedAt       DateTime?      @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
+
+  subject   Subject              @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  questions AssessmentQuestion[]
+  attempts  AssessmentAttempt[]
+
+  @@index([subjectId, publishedAt])
+  @@index([deletedAt])
+  @@map("assessments")
+}
+
+model AssessmentQuestion {
+  id           String       @id @default(uuid()) @db.Uuid
+  assessmentId String       @db.Uuid
+  prompt       String
+  questionType QuestionType
+  points       Decimal      @default(1) @db.Decimal(8, 2)
+  displayOrder Int
+  explanation  String?
+  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
+
+  assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  options    AssessmentOption[]
+  answers    AssessmentAnswer[]
+
+  @@unique([assessmentId, displayOrder])
+  @@index([assessmentId])
+  @@map("assessment_questions")
+}
+
+model AssessmentOption {
+  id           String   @id @default(uuid()) @db.Uuid
+  questionId   String   @db.Uuid
+  text         String
+  displayOrder Int
+  isCorrect    Boolean  @default(false)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  question AssessmentQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers  AssessmentAnswer[]
+
+  @@unique([questionId, displayOrder])
+  @@index([questionId])
+  @@map("assessment_options")
+}
+
+model AssessmentAttempt {
+  id               String                  @id @default(uuid()) @db.Uuid
+  assessmentId     String                  @db.Uuid
+  studentProfileId String                  @db.Uuid
+  status           AssessmentAttemptStatus @default(IN_PROGRESS)
+  startedAt        DateTime                @default(now()) @db.Timestamptz(6)
+  submittedAt      DateTime?               @db.Timestamptz(6)
+  score            Decimal?                @db.Decimal(10, 2)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(6)
+
+  assessment Assessment         @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  student    StudentProfile     @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  answers    AssessmentAnswer[]
+
+  @@index([studentProfileId, assessmentId, startedAt])
+  @@index([assessmentId, status])
+  @@map("assessment_attempts")
+}
+
+model AssessmentAnswer {
+  id               String   @id @default(uuid()) @db.Uuid
+  attemptId        String   @db.Uuid
+  questionId       String   @db.Uuid
+  selectedOptionId String?  @db.Uuid
+  responseText     String?
+  awardedPoints    Decimal? @db.Decimal(8, 2)
+  answeredAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  attempt        AssessmentAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       AssessmentQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  selectedOption AssessmentOption?  @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@index([selectedOptionId])
+  @@map("assessment_answers")
+}
+
+model StudentSubjectProgress {
+  id               String    @id @default(uuid()) @db.Uuid
+  studentProfileId String    @db.Uuid
+  subjectId        String    @db.Uuid
+  masteryPercent   Decimal   @default(0) @db.Decimal(5, 2)
+  completedUnits   Int       @default(0)
+  totalUnits       Int       @default(0)
+  lastActivityAt   DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@unique([studentProfileId, subjectId])
+  @@index([subjectId, masteryPercent])
+  @@map("student_subject_progress")
+}
+
+model TutorConversation {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  title     String?
+  deletedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages TutorMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("tutor_conversations")
+}
+
+model TutorMessage {
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @db.Uuid
+  role           TutorMessageRole
+  content        String
+  model          String?
+  tokenCount     Int?
+  metadata       Json?
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+
+  conversation TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("tutor_messages")
+}
+
+model Community {
+  id          String        @id @default(uuid()) @db.Uuid
+  createdById String        @db.Uuid
+  name        String
+  slug        String        @unique
+  description String?
+  type        CommunityType @default(COMMUNITY)
+  isPrivate   Boolean       @default(false)
+  deletedAt   DateTime?     @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  createdBy User                  @relation("CommunityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members   CommunityMembership[]
+  posts     Post[]
+  doubts    Doubt[]
+
+  @@index([type, isPrivate])
+  @@index([deletedAt])
+  @@map("communities")
+}
+
+model CommunityMembership {
+  communityId String              @db.Uuid
+  userId      String              @db.Uuid
+  role        CommunityMemberRole @default(MEMBER)
+  joinedAt    DateTime            @default(now()) @db.Timestamptz(6)
+  mutedAt     DateTime?           @db.Timestamptz(6)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@index([userId, joinedAt])
+  @@map("community_memberships")
+}
+
+model Post {
+  id          String    @id @default(uuid()) @db.Uuid
+  communityId String    @db.Uuid
+  authorId    String    @db.Uuid
+  type        PostType  @default(DISCUSSION)
+  title       String?
+  body        String
+  deletedAt   DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  author    User      @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  comments  Comment[]
+
+  @@index([communityId, createdAt])
+  @@index([authorId, createdAt])
+  @@index([deletedAt])
+  @@map("posts")
+}
+
+model Comment {
+  id        String    @id @default(uuid()) @db.Uuid
+  postId    String    @db.Uuid
+  authorId  String    @db.Uuid
+  parentId  String?   @db.Uuid
+  body      String
+  deletedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User      @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  parent  Comment?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: SetNull)
+  replies Comment[] @relation("CommentThread")
+
+  @@index([postId, createdAt])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model Doubt {
+  id          String      @id @default(uuid()) @db.Uuid
+  communityId String?     @db.Uuid
+  askerId     String      @db.Uuid
+  subjectId   String?     @db.Uuid
+  title       String
+  body        String
+  status      DoubtStatus @default(OPEN)
+  resolvedAt  DateTime?   @db.Timestamptz(6)
+  deletedAt   DateTime?   @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(6)
+
+  community Community?      @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  asker     User            @relation("DoubtAsker", fields: [askerId], references: [id], onDelete: Restrict)
+  subject   Subject?        @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  responses DoubtResponse[]
+
+  @@index([communityId, status, createdAt])
+  @@index([askerId, createdAt])
+  @@index([subjectId, status])
+  @@index([deletedAt])
+  @@map("doubts")
+}
+
+model DoubtResponse {
+  id          String   @id @default(uuid()) @db.Uuid
+  doubtId     String   @db.Uuid
+  responderId String   @db.Uuid
+  body        String
+  isAccepted  Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  doubt     Doubt @relation(fields: [doubtId], references: [id], onDelete: Cascade)
+  responder User  @relation("DoubtResponder", fields: [responderId], references: [id], onDelete: Restrict)
+
+  @@index([doubtId, createdAt])
+  @@index([responderId, createdAt])
+  @@map("doubt_responses")
+}
+
+model Conversation {
+  id          String           @id @default(uuid()) @db.Uuid
+  createdById String           @db.Uuid
+  type        ConversationType
+  title       String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(6)
+  deletedAt   DateTime?        @db.Timestamptz(6)
+
+  createdBy User                 @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members   ConversationMember[]
+  messages  Message[]
+
+  @@index([createdById, updatedAt])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  joinedAt       DateTime  @default(now()) @db.Timestamptz(6)
+  lastReadAt     DateTime? @db.Timestamptz(6)
+  leftAt         DateTime? @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId, leftAt])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  senderId       String    @db.Uuid
+  body           String
+  sentAt         DateTime  @default(now()) @db.Timestamptz(6)
+  editedAt       DateTime? @db.Timestamptz(6)
+  deletedAt      DateTime? @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, sentAt])
+  @@index([senderId, sentAt])
+  @@map("messages")
+}
+
+model MentorProfile {
+  id               String   @id @default(uuid()) @db.Uuid
+  teacherProfileId String   @unique @db.Uuid
+  bio              String?
+  isAvailable      Boolean  @default(true)
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  teacherProfile TeacherProfile      @relation(fields: [teacherProfileId], references: [id], onDelete: Cascade)
+  requests       MentorshipRequest[]
+
+  @@index([isAvailable])
+  @@map("mentor_profiles")
+}
+
+model MentorshipRequest {
+  id               String                  @id @default(uuid()) @db.Uuid
+  studentProfileId String                  @db.Uuid
+  mentorProfileId  String                  @db.Uuid
+  message          String?
+  status           MentorshipRequestStatus @default(PENDING)
+  requestedAt      DateTime                @default(now()) @db.Timestamptz(6)
+  respondedAt      DateTime?               @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Restrict)
+  mentor  MentorProfile  @relation(fields: [mentorProfileId], references: [id], onDelete: Restrict)
+
+  @@index([studentProfileId, status, requestedAt])
+  @@index([mentorProfileId, status, requestedAt])
+  @@map("mentorship_requests")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String?
+  payload   Json?
+  readAt    DateTime?        @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  requestId  String?
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

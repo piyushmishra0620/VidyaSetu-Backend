@@ -1,0 +1,1 @@
+// Redis settings are normalized in src/config/configuration.ts.
